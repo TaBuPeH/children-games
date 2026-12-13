@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gamecontroller configversion="19" appversion="3.6.2">
+  <profilename>Nu Pogodi - four corners</profilename>
+  <sets>
+    <set index="1">
+      <trigger index="1">
+        <triggerbutton index="2">
+          <actionname>Lower left</actionname>
+          <slots>
+            <slot>
+              <code>0x41</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+        </triggerbutton>
+      </trigger>
+      <trigger index="2">
+        <triggerbutton index="2">
+          <actionname>Lower right</actionname>
+          <slots>
+            <slot>
+              <code>0x4c</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+        </triggerbutton>
+      </trigger>
+      <button index="5">
+          <actionname>Game B</actionname>
+          <slots>
+            <slot>
+              <code>0x32</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+      </button>
+      <button index="7">
+          <actionname>Game A</actionname>
+          <slots>
+            <slot>
+              <code>0x31</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+      </button>
+      <button index="10">
+          <actionname>Upper left</actionname>
+          <slots>
+            <slot>
+              <code>0x51</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+      </button>
+      <button index="11">
+          <actionname>Upper right</actionname>
+          <slots>
+            <slot>
+              <code>0x50</code>
+              <mode>keyboard</mode>
+            </slot>
+          </slots>
+      </button>
+    </set>
+  </sets>
+</gamecontroller>
