@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Collections.Generic;
 
 sealed class Scene : IDisposable {
+    public const int SoundX = 170, FullscreenX = 310;
     public readonly Bitmap Canvas = new Bitmap(480, 270);
     readonly Graphics g;
     readonly Dictionary<string,Bitmap> art = new Dictionary<string,Bitmap>();
@@ -17,7 +18,6 @@ sealed class Scene : IDisposable {
     readonly Brush shade = new SolidBrush(Color.FromArgb(59,65,110));
     readonly Brush shadow = new SolidBrush(Color.FromArgb(140,32,28,64));
     readonly string[] keyboard = {"Q","A","P","L"};
-    readonly string[] gamepad = {"LB","LT","RB","RT"};
     public Scene() {
         g = Graphics.FromImage(Canvas);
         g.InterpolationMode = InterpolationMode.NearestNeighbor;
@@ -54,6 +54,12 @@ sealed class Scene : IDisposable {
     }
     void Spark(int x,int y,int r) {
         Box(honey,x-r,y,r*2+1,1); Box(honey,x,y-r,1,r*2+1); Box(white,x,y,1,1);
+    }
+    void StickArrow(int lane, int x, int y, Brush color) {
+        int dx = lane<2 ? -1 : 1, dy = lane%2==0 ? -1 : 1;
+        for (int i=-5; i<=5; i++) Box(color,x+dx*i-1,y+dy*i-1,3,3);
+        Box(color,x+(dx<0 ? -6 : -3),y+5*dy-1,10,3);
+        Box(color,x+5*dx-1,y+(dy<0 ? -6 : -3),3,10);
     }
     static int Side(int lane, int x) { return lane < 2 ? x : 480-x; }
     static int Height(int lane) { return (lane%2)*80; }
@@ -98,7 +104,7 @@ sealed class Scene : IDisposable {
         Text("RUN "+round.Streak,274,10);
     }
 
-    public void Draw(Round round, double time, bool connected, bool mute) {
+    public void Draw(Round round, double time, bool connected, bool mute, bool bluetooth=false) {
         bool title = round.State == ScreenState.Title;
         bool playing = round.State == ScreenState.Playing;
         bool paused = round.State == ScreenState.Paused;
@@ -112,9 +118,11 @@ sealed class Scene : IDisposable {
             int nod = (int)Math.Round(Math.Sin(3*t+i*9));
             Stamp(i<2 ? "hen" : "henR",i<2 ? 11 : 429,44+Height(i)+nod);
         }
-        int lane = title ? (int)(time/1.1)%4 : round.Lane;
+        double demoTime = time * Round.EggPace;
+        bool demo = title && !round.Practicing;
+        int lane = demo ? (int)(demoTime/1.1)%4 : round.Lane;
         if (title) {
-            for (int i=0;i<4;i++) DrawEgg(i,((time+3.3-i*1.1)%4.4)/4.4,i==2);
+            if (demo) for (int i=0;i<4;i++) DrawEgg(i,((demoTime+3.3-i*1.1)%4.4)/4.4,i==2);
         } else {
             foreach (Egg egg in round.Eggs) DrawEgg(egg.Lane,egg.Progress,egg.Golden);
         }
@@ -122,9 +130,10 @@ sealed class Scene : IDisposable {
             bool active = i==lane;
             int x = Side(i,96), y = 47+Height(i);
             Sign(active ? honey : panel,x-16,y,32,21);
-            Text((connected?gamepad:keyboard)[i],x,y+4,2,active?"dark":"light");
+            if (connected) StickArrow(i,x,y+10,active ? ink : white);
+            else Text(keyboard[i],x,y+4,2,active?"dark":"light");
         }
-        Wolf(lane,t,title ? time%1.1<.15 : round.Points>0 && round.Flash>.23);
+        Wolf(lane,t,title ? demo && demoTime%1.1<.15 : round.Points>0 && round.Flash>.23);
         if (playing && round.Flash>0) {
             int x=Side(round.FlashLane,184), y=Height(round.FlashLane)+90+(int)(round.Flash*40);
             Sign(round.Points>0 ? panel : red,x-19,y,38,16);
@@ -135,12 +144,13 @@ sealed class Scene : IDisposable {
         if (title) {
             Stamp("logo",115,13+(int)Math.Round(Math.Sin(time*2)*2));
             Sign(panel,154,73,172,18);
-            Text("CATCH THE FALLING EGGS",240,79,1,"yellow");
+            Text(round.Practicing ? "PRACTICE" : connected ? "TRY THE LEFT STICK" : "CATCH THE FALLING EGGS",240,79,1,"yellow");
         } else Hud(round);
         if (!playing && !title) {
             Sign(panel,145,48,190,57);
             Text(paused ? "PAUSED" : "SHIFT OVER",240,58,2,"yellow");
-            if (paused) Text("GOLD EGGS RESTORE A HEART",240,83);
+            if (paused && connected) Text("LEFT STICK ALL DIRECTIONS",240,83);
+            else if (paused) Text("GOLD EGGS RESTORE A HEART",240,83);
             else Text((round.NewRecord ? "NEW BEST  " : "SCORE  ")+round.Score,240,82);
         }
         if (!playing) {
@@ -152,11 +162,11 @@ sealed class Scene : IDisposable {
             Text(prompt,240,231,2,"dark");
         }
         Box(ink,0,254,480,16);
-        string hint = connected ? "GAMEPAD   + PAUSE" : "KEYBOARD   SPACE PAUSE";
-        if (!playing) hint = connected ? "GAMEPAD CONNECTED" : "Q A / P L    OR ARROWS";
-        Text(hint,90,259);
-        Text((connected?"- ":"M ") + (mute?"SOUND OFF":"SOUND ON"),240,259,1,"yellow");
-        Text("F11 FULLSCREEN",394,259);
+        string hint = connected ? (bluetooth ? "8BITDO BT" : "GAMEPAD") + "   + PAUSE" : "KEYBOARD   SPACE PAUSE";
+        if (!playing) hint = connected ? (bluetooth ? "8BITDO BLUETOOTH" : "GAMEPAD CONNECTED") : "Q A / P L    OR ARROWS";
+        Text(hint,SoundX/2,259);
+        Text((connected?"- ":"M ") + (mute?"SOUND OFF":"SOUND ON"),(SoundX+FullscreenX)/2,259,1,"yellow");
+        Text("F11 FULLSCREEN",(FullscreenX+480)/2,259);
     }
     public void Dispose() {
         foreach (var b in art.Values) b.Dispose();

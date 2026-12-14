@@ -12,7 +12,10 @@ sealed class Egg {
 }
 
 sealed class Round {
+    public const double EggPace = 0.5;
+    const double SpawnRate = 0.25;
     public ScreenState State;
+    public bool Practicing { get; private set; }
     public int Lane, Lives = 3, Score, Best, Streak;
     public bool NewRecord;
     public readonly List<Egg> Eggs = new List<Egg>();
@@ -31,7 +34,7 @@ sealed class Round {
     public void StartOrPause() {
         if (State == ScreenState.Playing) { State = ScreenState.Paused; return; }
         if (State == ScreenState.Paused) { State = ScreenState.Playing; return; }
-        NewRecord = false;
+        NewRecord = Practicing = false;
         Score = Streak = count = Lane = 0;
         Lives = 3;
         last = -1;
@@ -42,7 +45,9 @@ sealed class Round {
     }
 
     public void Aim(int lane) {
-        if (State != ScreenState.Playing || lane == Lane) return;
+        if (State == ScreenState.Title) Practicing = true;
+        else if (State != ScreenState.Playing) return;
+        if (lane == Lane) return;
         Lane = lane;
         Play(Sound.Select);
     }
@@ -59,9 +64,9 @@ sealed class Round {
             last = lane;
             double difficulty = Math.Min(1, count / 85.0);
             count++;
-            Eggs.Add(new Egg { Lane = lane, Travel = 2.65 - 1.32 * difficulty,
+            Eggs.Add(new Egg { Lane = lane, Travel = (2.65 - 1.32 * difficulty) / EggPace,
                                Golden = count % 10 == 0 });
-            next += 1.45 - 1.04 * Math.Pow(difficulty, .55);
+            next += (1.45 - 1.04 * Math.Pow(difficulty, .55)) / SpawnRate;
         }
         foreach (Egg egg in Eggs) egg.Age += dt;
         if (Eggs.Count == 0 || Eggs[0].Progress < 1) return;

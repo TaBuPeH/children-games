@@ -18,17 +18,26 @@ sealed class Controller {
     double rescan;
     int previous;
     public bool Connected { get; private set; }
+    public bool Bluetooth { get; private set; }
 
     public int Poll(double now) {
         State pad;
         if (Connected) {
-            if (XInputGetState(slot, out pad) == 0) return Edges(pad);
-            Connected = false;
+            if (Bluetooth ? Ultimate2.Read(slot,out pad) : XInputGetState(slot,out pad)==0)
+                return Edges(pad);
+            Connected = Bluetooth = false;
             previous = 0;
+            // Report the disconnect before another controller can take over.
+            rescan = now;
+            return 0;
         }
         // Probing empty wireless slots every frame can cause stutter.
         if (now >= rescan) {
             rescan = now + .7;
+            if (Ultimate2.Find(out slot,out pad)) {
+                Connected = Bluetooth = true;
+                return Edges(pad);
+            }
             for (slot = 0; slot < 4; slot++) {
                 if (XInputGetState(slot, out pad) != 0) continue;
                 Connected = true;
@@ -44,13 +53,19 @@ sealed class Controller {
         if ((b & 0x200) != 0) bits |= 4; // RB
         if (pad.LT > ((previous & 2) != 0 ? 26 : 70)) bits |= 2;
         if (pad.RT > ((previous & 8) != 0 ? 26 : 70)) bits |= 8;
-        if ((b & 1) != 0 || pad.LY > 16000) bits |= Up;
-        if ((b & 2) != 0 || pad.LY < -16000) bits |= Down;
-        if ((b & 4) != 0 || pad.LX < -16000) bits |= Left;
-        if ((b & 8) != 0 || pad.LX > 16000) bits |= Right;
+        if ((b & 1) != 0 || pad.LY > Threshold(Up)) bits |= Up;
+        if ((b & 2) != 0 || pad.LY < -Threshold(Down)) bits |= Down;
+        if ((b & 4) != 0 || pad.LX < -Threshold(Left)) bits |= Left;
+        if ((b & 8) != 0 || pad.LX > Threshold(Right)) bits |= Right;
         int pressed = bits & ~previous;
+        // A stick may already be held when starting or resuming a round.
+        if ((pressed & Start)!=0) pressed |= bits & (Up | Down | Left | Right);
         previous = bits;
         return pressed;
+    }
+
+    int Threshold(int direction) {
+        return (previous & direction)!=0 ? 9000 : 16000;
     }
 
     public static int Select(int lane, int keys) {

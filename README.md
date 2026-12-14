@@ -1,12 +1,26 @@
 # Egg Shift
 
-[Download EggShift.exe](https://github.com/TaBuPeH/eggshift/releases/latest/download/EggShift.exe) and double-click it on Windows 10 or 11. The game runs offline with its art and sound built in. It uses the Windows .NET Framework and XInput. No separate controller software is needed.
+Double-click the updated **EggShift.exe** on Windows 10 or 11. The game runs offline with art and sound built in. It uses the Windows .NET Framework, Windows joystick input and XInput. No separate controller software is needed.
+
+From PowerShell, run `.\Play.ps1` to open the game through Windows Explorer. This lets you keep playing when the terminal or coding session shuts down. If the game closes unexpectedly, check `%LOCALAPPDATA%\EggShift\session.log` for the last startup, window close or exception.
 
 ![Egg Shift with gamepad controls](docs/title.png)
 
 ## Connect an 8BitDo Ultimate 2 Wireless
 
-Set the switch to **2.4G**, plug the matching receiver into the PC and press **Home**. You can also use a USB data cable. The title screen will change from keyboard letters to LB, LT, RB and RT when it detects an XInput controller. Press **+** to play. If you have several controllers connected, the game uses the first XInput slot it finds.
+For **Bluetooth**, set the rear switch to **BT** and press **Home**. If the controller is already paired, wait for **8BITDO BLUETOOTH** at the bottom of the title screen. To pair for the first time, hold the pair button for three seconds, then add **8BitDo Ultimate 2 Wireless** in Windows Bluetooth settings. This build recognizes the Bluetooth model with hardware ID 2DC8:6012.
+
+For **2.4G**, plug in the receiver, set the switch to **2.4G** and press **Home**. You can also use a USB data cable. Egg Shift checks for the Bluetooth controller first, then the first available XInput controller. It keeps using that controller until it disconnects.
+
+## Other controllers and Steam Input
+
+Egg Shift reads XInput gamepads, including Xbox controllers. For a Steam Controller, add **EggShift.exe** to Steam as a non-Steam game, select a Gamepad layout in Steam Input and launch it from your Steam library. Try the left stick on the title screen. If another controller takes priority, disconnect it before launching. Steam Controller hardware has not been tested with this build. See [Valve's setup guide](https://help.steampowered.com/en/faqs/view/33E8-5EDF-24E6-4CFB).
+
+## Move the basket
+
+Practice on the title screen by moving the left stick toward any of the four arrows. The basket follows the stick without eggs, scoring or lost hearts. Press **+** to start a round.
+
+Use the **left stick** for all four directions. Tilt it diagonally to select a corner, or move it horizontally or vertically to change just the side or height. Releasing the stick keeps the basket in place. The right stick has no effect.
 
 If only keyboard hints appear, check the connection in Windows with `joy.cpl`. For pairing instructions see the [8BitDo Ultimate 2 Wireless manual](https://download.8bitdo.com/Manual/Controller/Ultimate/Ultimate-2-Wireless-Controller.pdf).
 
@@ -15,14 +29,15 @@ If only keyboard hints appear, check the connection in Windows with `joy.cpl`. F
 | Start, pause, resume or retry | + | Enter or Space |
 | Upper left / lower left | LB / LT | Q / A |
 | Upper right / lower right | RB / RT | P / L |
-| Change side or height | D-pad or left stick | Arrow keys |
+| Change side | Left stick or D-pad left/right | Left/right arrows |
+| Change height | Left stick or D-pad up/down | Up/down arrows |
 | Sound | − | M |
 | Toggle fullscreen | | F11 |
 | Leave fullscreen, pause, return to title or exit | | Esc |
 
 Tap once to position the basket. It stays there until you move it. You can also click a quarter of the playfield. The game pauses if it loses focus or detects a controller disconnect.
 
-A catch earns one point. Every fifth consecutive catch earns three instead. Every tenth egg is golden and worth five points, and it restores one lost heart. Misses cost a heart and reset your streak. The game speeds up as more eggs roll out. The best score is stored in `%LOCALAPPDATA%\EggShift\best.txt`.
+A catch earns one point. Every fifth consecutive catch earns three instead. Every tenth egg is golden and worth five points, and it restores one lost heart. Misses cost a heart and reset your streak. The first egg takes 5.3 seconds to arrive. The gap between spawns starts at 5.8 seconds and shortens to 1.64 seconds as the game speeds up. The best score is stored in `%LOCALAPPDATA%\EggShift\best.txt`.
 
 ## Play the vintage game in a browser
 
@@ -35,4 +50,4 @@ The 1984 handheld was **Elektronika IM-02 “Ну, погоди!”**. [This ind
 
 ## Rebuild and test
 
-Run `.\build.ps1 -Test` in PowerShell from this folder. This uses the Windows Framework C# compiler, regenerates the executable, runs the checks and saves sample screens under `checks`. The optional `-Art` switch regenerates the sprites with Python 3 and Pillow. The tests use simulated controller input and check the profile XML. A physical controller and a running AntiMicroX session are outside those checks.
+Run `.\build.ps1 -Test` in PowerShell from this folder. This uses the Windows Framework C# compiler, regenerates the executable, runs the checks and saves sample screens under `checks`. The optional `-Art` switch regenerates the sprites with Python 3 and Pillow. The tests report any detected controller and simulate Bluetooth and XInput movements, button presses, stick noise and a 500-egg round. They also check the profile XML. Physical stick and button operation still requires a player.

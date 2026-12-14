@@ -15,7 +15,7 @@ sealed class Game : Form {
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Timer timer = new Timer { Interval = 15 };
     readonly HashSet<Keys> held = new HashSet<Keys>();
-    readonly string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EggShift");
+    static readonly string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EggShift");
     double previous;
     Rectangle window;
     FormWindowState beforeFull;
@@ -68,7 +68,8 @@ sealed class Game : Form {
             round.StartOrPause();
         if ((keys & Controller.Start)!=0) round.StartOrPause();
         if ((keys & Controller.Mute)!=0) audio.Muted = !audio.Muted;
-        round.Aim(Controller.Select(round.Lane,keys));
+        if ((keys & (15 | Controller.Up | Controller.Down | Controller.Left | Controller.Right))!=0)
+            round.Aim(Controller.Select(round.Lane,keys));
         round.Step(dt);
         Invalidate();
     }
@@ -79,7 +80,7 @@ sealed class Game : Form {
         return new Rectangle((ClientSize.Width-w)/2,(ClientSize.Height-h)/2,w,h);
     }
     protected override void OnPaint(PaintEventArgs e) {
-        scene.Draw(round,clock.Elapsed.TotalSeconds,controller.Connected,audio.Muted);
+        scene.Draw(round,clock.Elapsed.TotalSeconds,controller.Connected,audio.Muted,controller.Bluetooth);
         e.Graphics.Clear(BackColor);
         e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
@@ -106,8 +107,8 @@ sealed class Game : Form {
         if (!v.Contains(e.Location) || e.Button!=MouseButtons.Left) return;
         int x = (e.X-v.X)*480/v.Width, y = (e.Y-v.Y)*270/v.Height;
         if (y >= 254) {
-            if (x>320) ToggleScreen();
-            else if (x>160) audio.Muted = !audio.Muted;
+            if (x>=Scene.FullscreenX) ToggleScreen();
+            else if (x>=Scene.SoundX) audio.Muted = !audio.Muted;
             else if (round.State==ScreenState.Playing) round.StartOrPause();
         } else if (round.State!=ScreenState.Playing) round.StartOrPause();
         else round.Aim((x<240 ? 0 : 2) + (y<128 ? 0 : 1));
@@ -139,7 +140,10 @@ sealed class Game : Form {
                 if (full) ToggleScreen();
                 else if (round.State==ScreenState.Playing) round.StartOrPause();
                 else if (round.State!=ScreenState.Title) round.State=ScreenState.Title;
-                else Close();
+                else {
+                    Log("Exit requested with Escape");
+                    Close();
+                }
                 break;
         }
     }
@@ -148,10 +152,33 @@ sealed class Game : Form {
         base.Dispose(disposing);
     }
 
+    // Keep diagnostics with the save file. A missing close entry after startup
+    // helps distinguish external termination from an ordinary window close.
+    static void Log(string message) {
+        try {
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder,"session.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 256*1024)
+                File.WriteAllText(path,"");
+            File.AppendAllText(path,DateTimeOffset.Now.ToString("o")+"  "+message+Environment.NewLine);
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+    }
+
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [STAThread] static void Main() {
+        using (var process = Process.GetCurrentProcess()) Log("Started PID "+process.Id);
+        AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) {
+            Log("Unhandled exception: "+e.ExceptionObject);
+        };
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         SetProcessDPIAware();
         Application.EnableVisualStyles();
-        Application.Run(new Game());
+        using (var game = new Game()) {
+            game.FormClosed += delegate(object sender, FormClosedEventArgs e) {
+                Log("Window closed: "+e.CloseReason+" during "+game.round.State);
+            };
+            Application.Run(game);
+        }
+        Log("Exited normally");
     }
 }
