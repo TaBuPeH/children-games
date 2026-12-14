@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-sealed class Controller {
+sealed class Controller : IDisposable {
     // Bits 0-3 are upper left, lower left, upper right, lower right.
     public const int Start = 16, Mute = 32, Up = 64, Down = 128, Left = 256, Right = 512;
     [StructLayout(LayoutKind.Sequential)]
@@ -17,14 +17,20 @@ sealed class Controller {
     uint slot;
     double rescan;
     int previous;
+    readonly SdlPad sdl = new SdlPad();
     public bool Connected { get; private set; }
     public bool Bluetooth { get; private set; }
+    public bool Steam { get { return sdl.Steam; } }
+    public bool UsingSdl { get { return sdl.Connected; } }
 
     public int Poll(double now) {
         State pad;
         if (Connected) {
-            if (Bluetooth ? Ultimate2.Read(slot,out pad) : XInputGetState(slot,out pad)==0)
-                return Edges(pad);
+            bool read;
+            if (Bluetooth) read = Ultimate2.Read(slot,out pad);
+            else if (UsingSdl) read = sdl.Read(out pad);
+            else read = XInputGetState(slot,out pad)==0;
+            if (read) return Edges(pad);
             Connected = Bluetooth = false;
             previous = 0;
             // Report the disconnect before another controller can take over.
@@ -35,17 +41,34 @@ sealed class Controller {
         if (now >= rescan) {
             rescan = now + .7;
             if (Ultimate2.Find(out slot,out pad)) {
+                sdl.Dispose();
                 Connected = Bluetooth = true;
                 return Edges(pad);
             }
             for (slot = 0; slot < 4; slot++) {
                 if (XInputGetState(slot, out pad) != 0) continue;
+                sdl.Dispose();
+                Connected = true;
+                return Edges(pad);
+            }
+            if (sdl.Open() && sdl.Read(out pad)) {
                 Connected = true;
                 return Edges(pad);
             }
         }
         return 0;
     }
+
+    public void ReleaseSdl() {
+        if (UsingSdl) {
+            Connected = false;
+            previous = 0;
+        }
+        sdl.Dispose();
+        rescan = 0;
+    }
+
+    public void Dispose() { ReleaseSdl(); }
 
     public int Edges(State pad) {
         int b = pad.Buttons, bits = b & (Start | Mute);

@@ -21,10 +21,12 @@ static class Tests {
         }
     }
     static void Pad() {
+        using (var probe = new Controller()) {
+            probe.Poll(0);
+            Console.WriteLine("Controller detected: "+(probe.Bluetooth ? "8BitDo Bluetooth" :
+                probe.Steam ? "Steam" : probe.UsingSdl ? "SDL" : probe.Connected ? "XInput" : "none"));
+        }
         var pad = new Controller();
-        pad.Poll(0);
-        Console.WriteLine("Controller detected: "+(pad.Bluetooth ? "8BitDo Bluetooth" : pad.Connected ? "XInput" : "none"));
-        pad = new Controller();
         Check(Marshal.SizeOf(typeof(Controller.State))==16,"XInput struct");
         var inputs = new[] {new Controller.State{ Buttons=256 },new Controller.State{LT=255},
             new Controller.State{ Buttons=512 },new Controller.State{RT=255},
@@ -90,16 +92,86 @@ static class Tests {
         Check(pad.Edges(new Controller.State { RY=24000 })==0,"one-stick ignores right stick");
         Check(Controller.Select(3,pad.Edges(Ultimate2.Decode(0,idle,0,0,center,65535)))==0,"one-stick Bluetooth diagonal");
     }
+    // SDL_VirtualJoystickDesc has a fixed header followed by 12 optional
+    // pointers. This virtual device exists only inside this test process.
+    [StructLayout(LayoutKind.Sequential)]
+    struct VirtualPad {
+        public uint Size;
+        public ushort Type, Padding, Vendor, Product, Axes, Buttons, Balls, Hats, Touchpads, Sensors;
+        public uint Reserved, ButtonMask, AxisMask;
+        public IntPtr Name, TouchpadInfo, SensorInfo, Data, Update, Player, Rumble, Triggers, Led, Effect, Enable, Cleanup;
+    }
+    const CallingConvention Cdecl = CallingConvention.Cdecl;
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern uint SDL_AttachVirtualJoystick(ref VirtualPad pad);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern byte SDL_DetachVirtualJoystick(uint id);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern IntPtr SDL_OpenJoystick(uint id);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern void SDL_CloseJoystick(IntPtr joystick);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern byte SDL_SetJoystickVirtualButton(IntPtr joystick,int index,byte down);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern byte SDL_SetJoystickVirtualAxis(IntPtr joystick,int axis,short value);
+    [DllImport("SDL3.dll", CallingConvention=Cdecl)] static extern byte SDL_GetHintBoolean(string name,byte fallback);
+
+    static void VirtualGamepad() {
+        using (var sdl = new SdlPad())
+        using (var controller = new Controller()) {
+            Check(sdl.Initialize(),"SDL runtime and gamepad subsystem");
+            Check(SDL_GetHintBoolean("SDL_JOYSTICK_HIDAPI_STEAM",0)!=0,"Steam HID driver enabled");
+            var desc = new VirtualPad { Size=(uint)Marshal.SizeOf(typeof(VirtualPad)), Type=1, Axes=6, Buttons=15 };
+            foreach (ushort product in new ushort[]{0x1102,0x1302,0x0ce6}) {
+                desc.Vendor = product==0x0ce6 ? (ushort)0x054c : (ushort)0x28de;
+                desc.Product = product;
+                uint id = SDL_AttachVirtualJoystick(ref desc);
+                Check(id!=0,"attach virtual joystick");
+                var stick = SDL_OpenJoystick(id);
+                try {
+                    Check(stick!=IntPtr.Zero && sdl.OpenDevice(id),"open virtual gamepad");
+                    Check(sdl.Steam==(desc.Vendor==0x28de),"identify Steam model "+product.ToString("X4"));
+                    Controller.State state;
+                    Check(sdl.Read(out state) && controller.Edges(state)==0,"neutral virtual gamepad");
+                    for (int lane=0;lane<4;lane++) {
+                        SDL_SetJoystickVirtualAxis(stick,0,lane<2 ? short.MinValue : short.MaxValue);
+                        SDL_SetJoystickVirtualAxis(stick,1,lane%2==0 ? short.MinValue : short.MaxValue);
+                        Check(sdl.Read(out state) && Controller.Select(3-lane,controller.Edges(state))==lane,"SDL corner "+lane);
+                        SDL_SetJoystickVirtualAxis(stick,0,0);
+                        SDL_SetJoystickVirtualAxis(stick,1,0);
+                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL stick return");
+                    }
+                    int[] buttons = {6,4,9,10,11,12,13,14};
+                    int[] keys = {Controller.Start,Controller.Mute,1,4,Controller.Up,Controller.Down,Controller.Left,Controller.Right};
+                    for (int i=0;i<buttons.Length;i++) {
+                        SDL_SetJoystickVirtualButton(stick,buttons[i],1);
+                        Check(sdl.Read(out state) && controller.Edges(state)==keys[i],"SDL button "+buttons[i]);
+                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL held button");
+                        SDL_SetJoystickVirtualButton(stick,buttons[i],0);
+                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL release");
+                    }
+                    SDL_SetJoystickVirtualAxis(stick,4,short.MaxValue);
+                    SDL_SetJoystickVirtualAxis(stick,5,short.MaxValue);
+                    Check(sdl.Read(out state) && controller.Edges(state)==10,"SDL triggers");
+                    controller.Edges(new Controller.State());
+                } finally {
+                    SDL_CloseJoystick(stick);
+                    SDL_DetachVirtualJoystick(id);
+                }
+                Controller.State disconnected;
+                Check(!sdl.Read(out disconnected) && !sdl.Connected,"SDL unplug");
+            }
+        }
+        Console.WriteLine("SDL virtual gamepad movement, controls and reconnect passed.");
+    }
+
     [STAThread] static void Main() {
         try {
             Pad();
             BluetoothAndSticks();
+            VirtualGamepad();
             var round=new Round(new Random(34));
             int stored=0;
             round.Store = score=>stored=score;
             using (var scene=new Scene()) {
                 Snapshot(scene,round,"Title",true);
                 Snapshot(scene,round,"Bluetooth",true,true);
+                scene.Draw(round,.4,true,false,false,true);
+                scene.Canvas.Save("checks/Steam.png",ImageFormat.Png);
                 scene.Draw(round,3.8,false,false); scene.Canvas.Save("checks/Lower.png",ImageFormat.Png);
                 round.Aim(3);
                 round.Step(30);

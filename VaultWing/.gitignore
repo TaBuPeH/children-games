@@ -1,0 +1,5 @@
+/checks/
+/VaultWing.exe
+__pycache__/
+.vs/
+*.user

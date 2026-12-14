@@ -104,7 +104,7 @@ sealed class Scene : IDisposable {
         Text("RUN "+round.Streak,274,10);
     }
 
-    public void Draw(Round round, double time, bool connected, bool mute, bool bluetooth=false) {
+    public void Draw(Round round, double time, bool connected, bool mute, bool bluetooth=false, bool steam=false) {
         bool title = round.State == ScreenState.Title;
         bool playing = round.State == ScreenState.Playing;
         bool paused = round.State == ScreenState.Paused;
@@ -154,7 +154,7 @@ sealed class Scene : IDisposable {
             else Text((round.NewRecord ? "NEW BEST  " : "SCORE  ")+round.Score,240,82);
         }
         if (!playing) {
-            string key = connected ? "+" : "ENTER";
+            string key = steam ? "START" : connected ? "+" : "ENTER";
             string action = title ? "PLAY" : paused ? "RESUME" : "RETRY";
             string prompt = key+" TO "+action;
             int width = prompt.Length*12+30;
@@ -164,8 +164,9 @@ sealed class Scene : IDisposable {
         Box(ink,0,254,480,16);
         string hint = connected ? (bluetooth ? "8BITDO BT" : "GAMEPAD") + "   + PAUSE" : "KEYBOARD   SPACE PAUSE";
         if (!playing) hint = connected ? (bluetooth ? "8BITDO BLUETOOTH" : "GAMEPAD CONNECTED") : "Q A / P L    OR ARROWS";
+        if (steam) hint = playing ? "STEAM   START PAUSE" : "STEAM CONTROLLER";
         Text(hint,SoundX/2,259);
-        Text((connected?"- ":"M ") + (mute?"SOUND OFF":"SOUND ON"),(SoundX+FullscreenX)/2,259,1,"yellow");
+        Text((steam?"BACK ":connected?"- ":"M ") + (mute?"SOUND OFF":"SOUND ON"),(SoundX+FullscreenX)/2,259,1,"yellow");
         Text("F11 FULLSCREEN",(FullscreenX+480)/2,259);
     }
     public void Dispose() {

@@ -1,6 +1,6 @@
 # Egg Shift
 
-Double-click the updated **EggShift.exe** on Windows 10 or 11. The game runs offline with art and sound built in. It uses the Windows .NET Framework, Windows joystick input and XInput. No separate controller software is needed.
+Double-click **EggShift.exe** on Windows 10 or 11. The game runs offline with art, sound and [SDL3](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) built in. It uses the Windows .NET Framework and caches the matching SDL3 library under `%LOCALAPPDATA%\EggShift\SDL3` on first use.
 
 From PowerShell, run `.\Play.ps1` to open the game through Windows Explorer. This lets you keep playing when the terminal or coding session shuts down. If the game closes unexpectedly, check `%LOCALAPPDATA%\EggShift\session.log` for the last startup, window close or exception.
 
@@ -10,11 +10,13 @@ From PowerShell, run `.\Play.ps1` to open the game through Windows Explorer. Thi
 
 For **Bluetooth**, set the rear switch to **BT** and press **Home**. If the controller is already paired, wait for **8BITDO BLUETOOTH** at the bottom of the title screen. To pair for the first time, hold the pair button for three seconds, then add **8BitDo Ultimate 2 Wireless** in Windows Bluetooth settings. This build recognizes the Bluetooth model with hardware ID 2DC8:6012.
 
-For **2.4G**, plug in the receiver, set the switch to **2.4G** and press **Home**. You can also use a USB data cable. Egg Shift checks for the Bluetooth controller first, then the first available XInput controller. It keeps using that controller until it disconnects.
+For **2.4G**, plug in the receiver, set the switch to **2.4G** and press **Home**. You can also use a USB data cable.
 
-## Other controllers and Steam Input
+## Steam Controller and other gamepads
 
-Egg Shift reads XInput gamepads, including Xbox controllers. For a Steam Controller, add **EggShift.exe** to Steam as a non-Steam game, select a Gamepad layout in Steam Input and launch it from your Steam library. Try the left stick on the title screen. If another controller takes priority, disconnect it before launching. Steam Controller hardware has not been tested with this build. See [Valve's setup guide](https://help.steampowered.com/en/faqs/view/33E8-5EDF-24E6-4CFB).
+Connect your **Steam Controller** to Windows and open **EggShift.exe** directly. Look for **STEAM CONTROLLER** on the title screen. Move the left stick to practice, press **Start / Menu** to play or pause, and press **Back / View** to toggle sound. If Steam is already mapping the controller to desktop actions, exit Steam and reopen the game. You can also use [Steam Input](https://help.steampowered.com/en/faqs/view/33E8-5EDF-24E6-4CFB) with a Gamepad layout.
+
+Egg Shift checks for the 8BitDo Ultimate 2 Bluetooth controller first, then XInput controllers such as Xbox pads, then SDL gamepads. SDL includes drivers for both generations of Valve Steam Controller and many PlayStation and Nintendo controllers. If the wrong controller is selected, disconnect the other pads. Switching away from the game pauses play and releases SDL controllers.
 
 ## Move the basket
 
@@ -50,4 +52,6 @@ The 1984 handheld was **Elektronika IM-02 “Ну, погоди!”**. [This ind
 
 ## Rebuild and test
 
-Run `.\build.ps1 -Test` in PowerShell from this folder. This uses the Windows Framework C# compiler, regenerates the executable, runs the checks and saves sample screens under `checks`. The optional `-Art` switch regenerates the sprites with Python 3 and Pillow. The tests report any detected controller and simulate Bluetooth and XInput movements, button presses, stick noise and a 500-egg round. They also check the profile XML. Physical stick and button operation still requires a player.
+Run `.\build.ps1 -Test` in PowerShell from this folder. The first build downloads the official SDL 3.4.22 Windows x86 and x64 archives into `checks/sdl` and verifies their SHA-256 hashes. Later builds can use the cached archives offline. The Windows Framework C# compiler embeds both archives, including their licenses, in the executable. The optional `-Art` switch regenerates the sprites with Python 3 and Pillow.
+
+The tests save sample screens under `checks`, check the profile XML, and simulate Bluetooth, XInput and a 500-egg round. Virtual SDL gamepads exercise Steam and PlayStation device identification, stick movements, buttons, triggers and disconnects. These tests do not verify physical devices or wireless pairing.
