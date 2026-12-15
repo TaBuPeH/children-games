@@ -46,6 +46,7 @@ static class Ultimate2 {
     static readonly ushort[] hat = {1,9,8,10,2,6,4,5};
     public static Controller.State Decode(uint buttons, uint pov, uint x, uint y, uint z, uint r) {
         ushort b = pov<36000 ? hat[pov/4500] : (ushort)0;
+        if ((buttons & 0x3f)!=0) b |= Controller.ButtonA; // Face buttons before LB/RB
         if ((buttons & (1<<6))!=0) b |= 0x100;  // LB
         if ((buttons & (1<<7))!=0) b |= 0x200;  // RB
         if ((buttons & (1<<10))!=0) b |= Controller.Mute;

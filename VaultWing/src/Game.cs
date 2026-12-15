@@ -19,7 +19,7 @@ sealed class Game : Form {
     double previous, pending;
     Rectangle window;
     FormWindowState beforeFull;
-    bool full, active;
+    bool full, active, mouseFiring;
 
     public Game() {
         Text = "Vault Wing";
@@ -51,6 +51,7 @@ sealed class Game : Form {
         Deactivate += delegate {
             active = false;
             held.Clear();
+            mouseFiring = false;
             controller.ReleaseSdl();
             if (round.State == ScreenState.Playing) round.StartOrPause();
             Invalidate();
@@ -70,9 +71,14 @@ sealed class Game : Form {
         if ((keys & Controller.Start)!=0) round.StartOrPause();
         if ((keys & Controller.Mute)!=0) audio.Muted = !audio.Muted;
         round.Aim(Controller.Select(round.Lane,keys));
+        bool firing = (keys & Controller.Fire)!=0 || held.Contains(Keys.Space) || mouseFiring;
         const double step = 1.0/120;
         pending+=dt;
-        while(pending>=step) { round.Step(step); pending-=step; }
+        while(pending>=step) {
+            if(firing) round.Shoot();
+            round.Step(step);
+            pending-=step;
+        }
         Invalidate();
     }
 
@@ -114,7 +120,25 @@ sealed class Game : Form {
         else if((!title && ((y<27 && x>=616) || (y>=335 && x>411))) ||
                 (title && y>=96 && y<=131 && x>=200 && x<=440) ||
                 round.State==ScreenState.Paused || round.State==ScreenState.End) round.StartOrPause();
-        else if(y>=27 && y<335) round.Aim(Scene.MouseLane(x,y,title));
+        else if(y>=27 && y<335) {
+            round.Aim(Scene.MouseLane(x,y,title));
+            mouseFiring=true;
+            round.Shoot();
+        }
+    }
+    protected override void OnMouseMove(MouseEventArgs e) {
+        if(!mouseFiring) return;
+        var v=Viewport();
+        if(!v.Contains(e.Location)) return;
+        int x=(e.X-v.X)*640/v.Width, y=(e.Y-v.Y)*360/v.Height;
+        if(y>=27 && y<335) round.Aim(Scene.MouseLane(x,y,round.State==ScreenState.Title));
+    }
+    protected override void OnMouseUp(MouseEventArgs e) {
+        if(e.Button==MouseButtons.Left) mouseFiring=false;
+    }
+    protected override void OnMouseCaptureChanged(EventArgs e) {
+        if(!Capture) mouseFiring=false;
+        base.OnMouseCaptureChanged(e);
     }
     protected override bool IsInputKey(Keys keyData) {
         switch (keyData & Keys.KeyCode) {
@@ -132,8 +156,8 @@ sealed class Game : Form {
             case Keys.Up: case Keys.W: round.Aim(2); break;
             case Keys.Left: case Keys.A: round.Aim(round.Lane-1); break;
             case Keys.Right: case Keys.D: round.Aim(round.Lane+1); break;
-            case Keys.Enter:
-            case Keys.Space: round.StartOrPause(); break;
+            case Keys.Enter: round.StartOrPause(); break;
+            case Keys.Space: round.Shoot(); break;
             case Keys.F11: ToggleScreen(); break;
             case Keys.M: audio.Muted = !audio.Muted; break;
             case Keys.Escape:

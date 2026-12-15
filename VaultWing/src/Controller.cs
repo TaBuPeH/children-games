@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 
 sealed class Controller : IDisposable {
     // Raw gamepad buttons follow the XInput layout.
-    public const int Start = 16, Mute = 32, Left = 4, Right = 8, Up = 1;
+    public const int Start = 16, Mute = 32, Left = 4, Right = 8, Up = 1, Fire = 64;
+    public const ushort ButtonA = 0x1000;
     [StructLayout(LayoutKind.Sequential)]
     public struct State {
         public uint Packet;
@@ -30,7 +31,7 @@ sealed class Controller : IDisposable {
             if (Bluetooth) read = Ultimate2.Read(slot,out pad);
             else if (UsingSdl) read = sdl.Read(out pad);
             else read = XInputGetState(slot,out pad)==0;
-            if (read) return Edges(pad);
+            if (read) return Actions(pad);
             Connected = Bluetooth = false; stick = -1;
             previous = 0;
             // Report the disconnect before another controller can take over.
@@ -43,17 +44,17 @@ sealed class Controller : IDisposable {
             if (Ultimate2.Find(out slot,out pad)) {
                 sdl.Dispose();
                 Connected = Bluetooth = true;
-                return Edges(pad);
+                return Actions(pad);
             }
             for (slot = 0; slot < 4; slot++) {
                 if (XInputGetState(slot, out pad) != 0) continue;
                 sdl.Dispose();
                 Connected = true;
-                return Edges(pad);
+                return Actions(pad);
             }
             if (sdl.Open() && sdl.Read(out pad)) {
                 Connected = true;
-                return Edges(pad);
+                return Actions(pad);
             }
         }
         return 0;
@@ -73,12 +74,14 @@ sealed class Controller : IDisposable {
 
     int stick = -1;
     public const int AimBase = 256;
-    public int Edges(State pad) {
+    public int Actions(State pad) {
         int bits = pad.Buttons & (Start | Mute | Left | Right | Up);
         if ((pad.Buttons & 0x100)!=0) bits |= Left;
         if ((pad.Buttons & 0x200)!=0) bits |= Right;
         int pressed = bits & ~previous;
         previous = bits;
+        // All four face buttons and the right trigger repeat while held.
+        if ((pad.Buttons & 0xf000)!=0 || pad.RT>30) pressed |= Fire;
         double x = pad.LX, y = pad.LY;
         double magnitude = Math.Sqrt(x*x+y*y);
         if (magnitude < 8500) stick = -1;

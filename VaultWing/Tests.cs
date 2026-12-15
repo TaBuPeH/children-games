@@ -44,24 +44,33 @@ static class Tests {
                     Check(stick!=IntPtr.Zero && sdl.OpenDevice(id),"open virtual gamepad");
                     Check(sdl.Steam==(desc.Vendor==0x28de),"identify Steam model "+product.ToString("X4"));
                     Controller.State state;
-                    Check(sdl.Read(out state) && controller.Edges(state)==0,"neutral virtual gamepad");
+                    Check(sdl.Read(out state) && controller.Actions(state)==0,"neutral virtual gamepad");
                     for(int i=0;i<5;i++) {
                         SDL_SetJoystickVirtualAxis(stick,0,AxisX(i));
                         SDL_SetJoystickVirtualAxis(stick,1,(short)-AxisY(i));
-                        Check(sdl.Read(out state) && Controller.Select(-1,controller.Edges(state))==i,"SDL lane "+i);
+                        Check(sdl.Read(out state) && Controller.Select(-1,controller.Actions(state))==i,"SDL lane "+i);
                         SDL_SetJoystickVirtualAxis(stick,0,0);
                         SDL_SetJoystickVirtualAxis(stick,1,0);
-                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL stick return");
+                        Check(sdl.Read(out state) && controller.Actions(state)==0,"SDL stick return");
                     }
                     int[] buttons = {6,4,9,10,11,13,14};
                     int[] keys = {Controller.Start,Controller.Mute,4,8,1,4,8};
                     for(int i=0;i<buttons.Length;i++) {
                         SDL_SetJoystickVirtualButton(stick,buttons[i],1);
-                        Check(sdl.Read(out state) && controller.Edges(state)==keys[i],"SDL button "+buttons[i]);
-                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL held");
+                        Check(sdl.Read(out state) && controller.Actions(state)==keys[i],"SDL button "+buttons[i]);
+                        Check(sdl.Read(out state) && controller.Actions(state)==0,"SDL held");
                         SDL_SetJoystickVirtualButton(stick,buttons[i],0);
-                        Check(sdl.Read(out state) && controller.Edges(state)==0,"SDL release");
+                        Check(sdl.Read(out state) && controller.Actions(state)==0,"SDL release");
                     }
+                    for(int i=0;i<4;i++) {
+                        SDL_SetJoystickVirtualButton(stick,i,1);
+                        Check(sdl.Read(out state) && controller.Actions(state)==Controller.Fire,"SDL fire "+i);
+                        Check(sdl.Read(out state) && controller.Actions(state)==Controller.Fire,"SDL hold fire");
+                        SDL_SetJoystickVirtualButton(stick,i,0);
+                        Check(sdl.Read(out state) && controller.Actions(state)==0,"SDL stop firing");
+                    }
+                    SDL_SetJoystickVirtualAxis(stick,5,32767);
+                    Check(sdl.Read(out state) && controller.Actions(state)==Controller.Fire,"SDL right trigger");
                 } finally {
                     SDL_CloseJoystick(stick);
                     SDL_DetachVirtualJoystick(id);
@@ -86,33 +95,40 @@ static class Tests {
         }
     }
     const double Dt=1.0/120;
-    static void Sim(Round r,double seconds) {
-        for(int i=0;i<(int)Math.Round(seconds/Dt);i++) r.Step(Dt);
+    static void Sim(Round r,double seconds,bool firing=false) {
+        for(int i=0;i<(int)Math.Round(seconds/Dt);i++) {
+            if(firing) r.Shoot();
+            r.Step(Dt);
+        }
     }
     static void Screens() {
         var r=new Round(new Random(34));
         using(var scene=new Scene()) {
             PlaneAngles(scene);
             var opening=new Round(new Random(7));
-            opening.StartOrPause();
+            opening.StartOrPause(); opening.Shoot();
             Sim(opening,.70); Snapshot(scene,opening,"Incoming");
             Sim(opening,.15); Snapshot(scene,opening,"Clash");
             Snapshot(scene,r,"Title");
-            Sim(r,8); Snapshot(scene,r,"Practice","KEYBOARD");
+            r.Shoot(); Sim(r,.3); Snapshot(scene,r,"Assist","KEYBOARD");
+            Sim(r,7.7); Snapshot(scene,r,"Practice","KEYBOARD");
             r.StartOrPause(); Sim(r,11); Snapshot(scene,r,"Early","KEYBOARD");
-            r.Aliens.Clear(); r.Shots.Clear(); r.Width=2; r.Aim(1);
+            r.Aliens.Clear(); r.Shots.Clear(); r.Width=3; r.Aim(2);
             r.Aliens.Add(new Alien(0,Species.Centipede,.34){SwitchAt=.45});
             r.Aliens.Add(new Alien(1,Species.Mite,.18){Gift=Power.Rapid});
             r.Aliens.Add(new Alien(2,Species.Beetle,.52));
             r.Aliens.Add(new Alien(3,Species.Spider,.28){SwitchAt=.55});
             r.Aliens.Add(new Alien(4,Species.Beetle,.16){Gift=Power.Rocket});
-            r.Aliens.Add(new Alien(4,Species.Mite,.54));
+            r.Aliens.Add(new Alien(4,Species.Mite,.54){Gift=Power.Homing});
             r.Aliens.Add(new Alien(2,Species.Orb,.70));
-            r.Shots.Add(new Pulse{Lane=1,Progress=.54}); r.Shots.Add(new Pulse{Lane=2,Progress=.84});
+            r.Ammo=5; r.Shoot(); Sim(r,.1);
             Snapshot(scene,r,"Flight");
             r.StartOrPause(); Snapshot(scene,r,"Pause","KEYBOARD");
             r.StartOrPause();
+            Sim(r,.14); Snapshot(scene,r,"Homing");
+            Sim(r,.11);
             r.Shots.Add(new Pulse{Lane=4,Progress=.17});
+            r.Step(Dt); r.Shoot();
             Sim(r,.48); Snapshot(scene,r,"Rocket");
             Sim(r,.45); Snapshot(scene,r,"Blast");
             Sim(r,120); Snapshot(scene,r,"End");
@@ -154,19 +170,27 @@ static class Tests {
             Check(Marshal.SizeOf(typeof(Controller.State))==16,"XInput struct");
             for(int i=0;i<5;i++) {
                 var state=new Controller.State{LX=AxisX(i),LY=AxisY(i)};
-                Check(Controller.Select(-1,controller.Edges(state))==i,"XInput pointing "+i);
-                Check(controller.Edges(state)==0,"held steady");
-                Check(controller.Edges(new Controller.State{RX=30000,RY=30000})==0,"ignore right stick");
+                Check(Controller.Select(-1,controller.Actions(state))==i,"XInput pointing "+i);
+                Check(controller.Actions(state)==0,"held steady");
+                Check(controller.Actions(new Controller.State{RX=30000,RY=30000})==0,"ignore right stick");
                 var bt=Ultimate2.Decode(0,65535,(uint)(32768+AxisX(i)),(uint)(32767-AxisY(i)),0,65535);
-                Check(Controller.Select(-1,controller.Edges(bt))==i,"Bluetooth pointing "+i);
-                Check(controller.Edges(new Controller.State{LX=5000,LY=-4000})==0,"rest");
+                Check(Controller.Select(-1,controller.Actions(bt))==i,"Bluetooth pointing "+i);
+                Check(controller.Actions(new Controller.State{LX=5000,LY=-4000})==0,"rest");
                 Check(Scene.MouseLane(320+(i-2)*106,76,false)==i,"click");
             }
-            Check(controller.Edges(Ultimate2.Decode(1<<11,65535,32768,32768,0,0))==Controller.Start,"BT start");
-            Check(controller.Edges(Ultimate2.Decode(1<<10,65535,32768,32768,0,0))==Controller.Mute,"BT select");
-            Check(Controller.Select(3,controller.Edges(new Controller.State{LY=24000}))==2,"centre");
-            Check(controller.Edges(new Controller.State{LX=10800,LY=24000})==0,"hysteresis");
-            Check(Controller.Select(2,controller.Edges(new Controller.State{LX=24000,LY=24000}))==3,"diagonal");
+            Check(controller.Actions(Ultimate2.Decode(1<<11,65535,32768,32768,0,0))==Controller.Start,"BT start");
+            Check(controller.Actions(Ultimate2.Decode(1<<10,65535,32768,32768,0,0))==Controller.Mute,"BT select");
+            foreach(int button in new[]{0,1,3,4,9})
+                Check(controller.Actions(Ultimate2.Decode((uint)1<<button,65535,32768,32768,0,0))==Controller.Fire,"BT shoot");
+            for(int i=12;i<=15;i++)
+                Check(controller.Actions(new Controller.State{Buttons=(ushort)(1<<i)})==Controller.Fire,"face button");
+            var trigger=new Controller.State{RT=255,Buttons=Controller.Left};
+            Check(controller.Actions(trigger)==(Controller.Fire|Controller.Left),"aim and fire together");
+            Check(controller.Actions(trigger)==Controller.Fire,"hold fire without repeating aim");
+            Check(controller.Actions(new Controller.State{RT=20})==0,"trigger dead zone");
+            Check(Controller.Select(3,controller.Actions(new Controller.State{LY=24000}))==2,"centre");
+            Check(controller.Actions(new Controller.State{LX=10800,LY=24000})==0,"hysteresis");
+            Check(Controller.Select(2,controller.Actions(new Controller.State{LX=24000,LY=24000}))==3,"diagonal");
         }
         Console.WriteLine("XInput, 8BitDo Bluetooth, mouse and stick stability passed.");
     }
@@ -184,11 +208,143 @@ static class Tests {
     static void Impact(Round r) {
         r.Aliens.Add(new Alien(4,Species.Beetle,1)); r.Step(Dt);
     }
+    static void SpiderJumps() {
+        foreach(double jumpAt in new[]{.04,.4}) {
+            var r=Clean();
+            var seen=new bool[5,5];
+            for(int lane=0;lane<5;lane++)
+                for(int trial=0;trial<40;trial++)
+                    r.Aliens.Add(new Alien(lane,Species.Spider,jumpAt){SwitchAt=jumpAt});
+            Sim(r,.32);
+            foreach(var a in r.Aliens) {
+                Check(a.Moving && a.Target!=a.Lane && a.Target>=0 && a.Target<5,"new spider lane");
+                seen[a.Lane,a.Target]=true;
+                for(int lane=0;lane<5;lane++)
+                    Check(a.Covers(lane)==(lane==a.Lane || lane==a.Target),"only jump endpoints count");
+            }
+            for(int from=0;from<5;from++) for(int to=0;to<5;to++)
+                Check(seen[from,to]==(from!=to),"spider route "+from+" to "+to);
+            Sim(r,.34);
+            foreach(var a in r.Aliens) Check(!a.Moving && a.Lane==a.Target,"spider landed");
+        }
+        Console.WriteLine("All 20 spider routes passed at both jump points.");
+    }
+    static void Shooting() {
+        var r=new Round(new Random(5));
+        r.Shoot();
+        Check(r.Shots.Count==2,"practice fires immediately with help");
+        Sim(r,.6);
+        Check(r.Ammo==5 && r.Score==0 && r.Homing==null,"practice pickup waits for next shot");
+        r.StartOrPause();
+        Check(r.Ammo==0,"practice ammo resets");
+        r.Shoot();
+        r.Step(Dt);
+        Check(r.Shots.Count==1,"fresh flight fires once");
+        r=Clean();
+        Sim(r,1,true);
+        Check(r.Shots.Count==3,"hold for three volleys per second");
+        Sim(r,2);
+        Check(r.Shots.Count==0 && r.Flash<=0,"release stops firing");
+        r=new Round(new Random(5));
+        Sim(r,5);
+        Check(r.Shots.Count==0 && r.Flash<=0,"no practice auto fire");
+        r.StartOrPause(); Sim(r,4);
+        Check(r.Shots.Count==0 && r.Score==0 && r.Aliens.Exists(a=>a.Gift==Power.Homing),"idle flight and early carrier");
+        r=Clean();
+        r.Aliens.Add(new Alien(1,Species.Mite,.56));
+        r.Aliens.Add(new Alien(3,Species.Beetle,.8));
+        r.Shoot();
+        Check(r.Shots.Count==2 && r.Shots[0].Lane==2 && r.Shots[1].Lane==3,"help with nearest neighbor only");
+        Sim(r,.25);
+        Check(r.Score==10 && r.Aliens.Count==1,"assisted shot connects");
+        r=Clean();
+        r.Aim(0);
+        r.Aliens.Add(new Alien(1,Species.Mite,.49));
+        r.Aliens.Add(new Alien(2,Species.Mite,.85));
+        r.Shoot();
+        Check(r.Shots.Count==1 && r.Shots[0].Lane==0,"no help at long range or two lanes away");
+        Sim(r,.4);
+        r.Shots.Clear();
+        r.Aliens.Add(new Alien(0,Species.Beetle,.2));
+        r.Shoot();
+        Check(r.Shots.Count==1 && r.Shots[0].Lane==0,"stay on target when lined up");
+        r=Clean();
+        r.Width=2;
+        r.Aliens.Add(new Alien(1,Species.Mite,.7));
+        r.Shoot();
+        Check(r.Shots.Count==2 && r.Shots[0].Lane==1 && r.Shots[1].Lane==2,"no duplicate spread shot");
+        r=Clean();
+        r.StartOrPause(); r.Shoot();
+        Check(r.Shots.Count==0,"no shots during pause");
+        r.StartOrPause(); r.Hearts=1; Impact(r); r.Shoot();
+        Check(r.Shots.Count==0,"no shots after game over");
+        Console.WriteLine("Tap, hold, release, aim assistance and shooting across game states passed.");
+    }
+    static void WingShots() {
+        for(int width=2;width<=3;width++) for(int lane=0;lane<5;lane++) {
+            var r=Clean();
+            r.Width=width; r.Aim(lane); r.Shoot();
+            Check(r.Shots.Count==width,"one pulse per active lane");
+            var used=new bool[3];
+            for(int i=0;i<width;i++) {
+                var p=r.Shots[i];
+                Check(p.Lane==r.FirstLane+i,"lane order");
+                Check(!used[p.Side+1] && (p.Side==0)==(p.Lane==lane),"unique nose and wing shots");
+                used[p.Side+1]=true;
+                if(p.Side!=0) Check(r.WingLane(p.Side)==p.Lane,"lit wing matches shot");
+                Check(p.Origin==r.Muzzle(p.Side),"launch from rotated mount");
+            }
+            PointF start=r.Shots[0].Origin;
+            r.Aim((lane+1)%5); r.Step(Dt);
+            Check(r.Shots[0].Origin==start,"turning after launch leaves shot in place");
+        }
+        Console.WriteLine("Wing shots passed for both upgrades in all five directions.");
+    }
+    static void HomingRockets() {
+        var r=Clean();
+        Strike(r,Power.Homing);
+        Check(r.Ammo==5 && r.Homing==null,"collect without launching");
+        r.Aliens.Add(new Alien(0,Species.Orb,.65));
+        r.Shoot();
+        Check(r.Homing==null && r.Ammo==5,"no ammo spent on empty sky or orbs");
+        Sim(r,.36);
+        r.Aim(4);
+        var target=new Alien(0,Species.Spider,.4){SwitchAt=.4,Gift=Power.Rapid};
+        r.Aliens.Add(target);
+        r.Aliens.Add(new Alien(1,Species.Beetle,.1));
+        r.Shoot();
+        var s=r.Homing;
+        Check(s!=null && s.Target==target && r.Ammo==4,"lock onto most advanced bug across lanes");
+        Check(s.X==r.Muzzle(1).X && s.Y==r.Muzzle(1).Y,"right wing launch");
+        // Isolate the seeker even if the spider jumps into a pulse's lane.
+        r.Shots.Clear();
+        Sim(r,.12);
+        Check(target.Moving && s.Age>0,"follow moving spider");
+        double x=s.X, y=s.Y;
+        r.StartOrPause(); Sim(r,2,true);
+        Check(s.X==x && s.Y==y && r.Ammo==4,"freeze rocket on pause");
+        r.StartOrPause(); Sim(r,.88);
+        Check(!r.Aliens.Contains(target) && r.Homing==null && r.Score==30 && r.FireRate>1,"seeker collects moving target reward");
+        r=Clean(); r.Ammo=2;
+        var first=new Alien(0,Species.Mite,.3);
+        var second=new Alien(4,Species.Beetle,.1);
+        r.Aliens.Add(first); r.Aliens.Add(second);
+        r.Shoot(); Sim(r,.36); r.Shoot();
+        Check(r.Homing.Target==first && r.Ammo==1,"one rocket at a time");
+        r.Aliens.Remove(first); r.Step(Dt);
+        Check(r.Homing.Target==second && r.Ammo==1,"reacquire without spending another rocket");
+        r.Aliens.Clear(); r.Step(Dt);
+        Check(r.Homing==null && r.Ammo==2,"refund when last target disappears");
+        Strike(r,Power.Homing); Strike(r,Power.Homing);
+        Check(r.Ammo==Round.MaxSeekers,"ammo cap");
+        r.Practice(); Check(r.Homing==null && r.Ammo==0,"reset ammo");
+        Console.WriteLine("Homing pickup, tracking, pause, scoring, retargeting and ammo passed.");
+    }
     static void Gameplay() {
         var r=new Round(new Random(7));
         Sim(r,400);
         Check(r.State==ScreenState.Title && r.Hearts==5 && r.Score==0 && r.Speed==1.0/14,"free practice");
-        r.Aim(1); r.StartOrPause(); Sim(r,.6);
+        r.Aim(1); r.StartOrPause(); r.Shoot(); Sim(r,.6);
         Check(r.Aliens.Count==2 && r.Shots.Count==1 && r.Shots[0].Lane==1,"opening volley");
         var first=r.Aliens[0];
         var orb=r.Aliens[1];
@@ -197,11 +353,13 @@ static class Tests {
         Check(r.Shots.Count==0 && r.Aliens.Count==1 && r.Aliens[0]==first && r.Score==5,
               "one orb absorbs one shot, leaving the shooter alive");
         Check(r.Sparks.Count==1 && r.Sparks[0].Clash && r.Sparks[0].Progress<.25,"visible early collision");
-        Sim(r,.08);
-        Check(r.Shots.Count==1 && r.Aliens.Count==1,"unchanged second shot timing");
-        Sim(r,.30);
-        Check(r.Aliens.Count==2 && r.Shots.Count==1,"faster second spawn");
-        Sim(r,.70);
+        Sim(r,.08); r.Shoot();
+        Check(r.Shots.Count==1 && r.Aliens.Count==1,"second tap fires again");
+        Sim(r,.40);
+        Check(r.Aliens.Count==1,"extra time before second spawn");
+        Sim(r,.20);
+        Check(r.Aliens.Count==2 && r.Shots.Count==1,"second spawn");
+        Sim(r,.40);
         Check(!r.Aliens.Contains(first) && r.Score==15,"next shot clears shooter");
         r=Clean();
         var bug=new Alien(0,Species.Beetle,0);
@@ -209,10 +367,11 @@ static class Tests {
         var spider=new Alien(4,Species.Spider,0);
         r.Aliens.Add(bug); r.Aliens.Add(worm); r.Aliens.Add(spider);
         Sim(r,.86);
-        Check(spider.Jump>.9 && spider.Covers(3) && spider.Covers(4),"spider leaps");
+        int landing=spider.Target;
+        Check(spider.Jump>.9 && landing!=4 && spider.Covers(landing) && spider.Covers(4),"spider leaps");
         Check(spider.Progress<.075,"early jump");
         Sim(r,.74);
-        Check(spider.Lane==3 && bug.Lane==0,"spider landed, beetle stayed");
+        Check(spider.Lane==landing && bug.Lane==0,"spider landed, beetle stayed");
         Check(worm.Moving && worm.Covers(1) && Math.Abs(worm.Progress-2*bug.Progress)<.00001,"double speed");
         Sim(r,.55);
         Check(worm.Lane==1,"centipede changes lane");
@@ -231,9 +390,9 @@ static class Tests {
         r.Step(Dt);
         Check(r.Aliens.Count==1 && r.Aliens[0].Kind==Species.Beetle && r.Shots.Count==1 &&
               r.Shots[0].Lane==0 && r.Sparks[0].Clash,"interception takes priority in its own lane");
-        var odds=new int[4];
+        var odds=new int[5];
         for(int i=0;i<120;i++) odds[(int)Round.Reward(i)]++;
-        Check(odds[1]==8 && odds[2]==4 && odds[3]==0,"rocket uses a timer, not random loot odds");
+        Check(odds[1]==8 && odds[2]==4 && odds[3]==0 && odds[4]==8,"homing drops randomly and Nova uses a timer");
         r=Clean();
         int high=0;
         r.Store=delegate(int score) {high=score;};
@@ -260,16 +419,19 @@ static class Tests {
         Check(r.Width==3,"regular spread leaves two lanes to aim for");
         r=Clean();
         r.Width=2;
-        // Lose the bonus halfway through the 0.9s cycle. The remaining 0.45s becomes 0.5s.
-        Sim(r,.45-2*Dt); Impact(r);
-        Sim(r,.48);
+        r.Shoot(); r.Shots.Clear();
+        // Lose one wing halfway through a volley cooldown.
+        Sim(r,Round.ShotGap/2-Dt); Impact(r);
+        Sim(r,.18); r.Shoot();
         Check(r.Shots.Count==0,"penalty delays next shot immediately");
-        Sim(r,.05);
+        Sim(r,.025); r.Shoot();
         Check(r.Shots.Count==1,"one shot on the reduced schedule");
         r.Grace=0; r.Width=2; Impact(r);
         Check(Math.Abs(r.FireRate-.81)<.0001,"second lane loss removes ten percent of current rate");
         r=Clean();
         Strike(r,Power.Rocket);
+        Check(r.NovaReady && r.RocketLeft==0,"Nova waits for fire");
+        r.Shoot();
         for(int i=0;i<5;i++) r.Aliens.Add(new Alien(i,Species.Beetle,.5));
         r.Aliens.Add(new Alien(1,Species.Orb,.25));
         Sim(r,.4);
@@ -282,11 +444,22 @@ static class Tests {
               "blast scores and clears all five lanes including incoming fire");
         r.Aliens.Add(new Alien(4,Species.Beetle,.1));
         Sim(r,.2);
-        Check(r.Aliens.Count==1 && r.BlastLeft>0 && r.Shots.Count==1,"one clear, regular fire continues");
+        Check(r.Aliens.Count==1 && r.BlastLeft>0 && r.Shots.Count==0,"one clear, no automatic fire");
         r=Clean(); r.Hearts=1;
         Impact(r); Check(r.State==ScreenState.End,"end");
         r.StartOrPause(); Check(r.Hearts==5 && r.State==ScreenState.Playing,"restart");
-        Sim(r,45);
+        // Check protection directly. A stationary player can miss every spider.
+        Impact(r);
+        Check(r.Hearts==4 && r.Grace==7,"seven seconds of opening protection");
+        Sim(r,6.9); Impact(r);
+        Check(r.Hearts==4,"opening shield still protects against another hit");
+        Sim(r,.11);
+        Check(r.Grace==0,"opening shield expires");
+        // Sweep across the lanes, holding each direction for two seconds.
+        for(int i=0;i<19;i++) {
+            r.Aim(Math.Abs(i%8-4));
+            Sim(r,2,true);
+        }
         Check(r.Speed>1.0/14 && r.State==ScreenState.Playing,"gentle first sector");
         Console.WriteLine("Fire timing, movement, interception, upgrades, damage, practice and restart passed.");
     }
@@ -294,11 +467,11 @@ static class Tests {
     static void SpawnTiming() {
         var r=new Round(new Random(18));
         Sim(r,180);
-        Check(r.SpawnGap==1.2,"practice stays at opening pace");
+        Check(r.SpawnGap==1.45,"practice stays at opening pace");
         r.StartOrPause();
         double last=-1;
         int[] counts=new int[4], carriers=new int[4];
-        double[] gaps={1.2,.95,.8,.7,.7};
+        double[] gaps={1.45,1.15,.95,.85,.85};
         for(int tick=0;tick<120*120;tick++) {
             if(tick==45*120) {
                 r.StartOrPause();
@@ -322,11 +495,11 @@ static class Tests {
             r.Aliens.Clear();
         }
         Check(counts[0]<counts[1] && counts[1]<counts[2] && counts[2]<counts[3] &&
-              Math.Abs(counts[3]-30/.7)<1 && r.SpawnGap==.7,"spawn ramp and cap");
+              Math.Abs(counts[3]-30/.85)<1 && r.SpawnGap==.85,"spawn ramp and cap");
         foreach(int n in carriers) Check(n==1,"one rocket carrier per 30s");
         Console.WriteLine("Spawns per 30s: "+string.Join(", ",counts));
         r.Practice(); r.StartOrPause();
-        Check(r.SpawnGap==1.2,"new flight resets spawn pace");
+        Check(r.SpawnGap==1.45,"new flight resets spawn pace");
     }
 
     static void LongRun() {
@@ -340,6 +513,7 @@ static class Tests {
                     foreach(var a in r.Aliens) if(lead==null || a.Progress>lead.Progress) lead=a;
                     if(lead!=null) r.Aim(lead.Lane);
                 }
+                r.Shoot();
                 r.Step(Dt);
                 peak=Math.Max(peak,r.Aliens.Count);
                 if(i%80==0) {scene.Draw(r,"STEAM",false); frames++;}
@@ -360,6 +534,10 @@ static class Tests {
             Controls();
             VirtualGamepad();
             Gameplay();
+            Shooting();
+            WingShots();
+            HomingRockets();
+            SpiderJumps();
             SpawnTiming();
             Screens();
             LongRun();

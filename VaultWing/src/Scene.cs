@@ -11,12 +11,12 @@ sealed class Scene : IDisposable {
     readonly SolidBrush brush = new SolidBrush(Color.White);
     readonly Pen pen = new Pen(Color.White);
     const int White=0xf0ffff, Ice=0x9bd4e4, Cyan=0x4bfaff, Gold=0xffcf47, Ink=0x070f20,
-              Sand=0xd4ba81, Pink=0xff527b, Violet=0xe78cff, Mint=0x56ffae;
-    static readonly int[] colors = {White,Mint,Gold,Violet};
-    static readonly string[] glows = {"blue","mint","gold","purple"};
+              Sand=0xd4ba81, Pink=0xff527b, Violet=0xe78cff, Mint=0x56ffae, Orange=0xff904d;
+    static readonly int[] colors = {White,Mint,Gold,Violet,Orange};
+    static readonly string[] glows = {"blue","mint","gold","purple","gold"};
     static readonly string[] species = {"beetle","mite","spider","centipede"};
-    static readonly string[] gifts = {"","FIRE RATE +0.10","+1 LANE","NOVA ROCKET"};
-    const int BaseY=301, PracticeTop=172, PlayTop=76;
+    static readonly string[] gifts = {"","FIRE RATE +0.10","+1 WING GUN","NOVA ROCKET","HOMING ROCKETS"};
+    const int BaseY=Round.BaseY;
     Round r;
     double time;
     bool title;
@@ -106,11 +106,17 @@ sealed class Scene : IDisposable {
         g.DrawImageUnscaled(art[img],0,y-384);
         g.DrawImageUnscaled(art[img],0,y);
     }
-    static int X(double lane,double p) {return 320+I((lane-2)*106*(1-p));}
-    int Y(double p) {return top+I((BaseY-top)*p);}
+    static int X(double lane,double p) {return I(Round.TrackX(lane,p));}
+    int Y(double p) {return I(r.TrackY(p));}
     public static int MouseLane(int x,int y,bool title) {
-        double spread=106*Math.Max(.16,(BaseY-y)/(double)(BaseY-(title?PracticeTop:PlayTop)));
+        double spread=106*Math.Max(.16,(BaseY-y)/(double)(BaseY-(title?Round.PracticeTop:Round.PlayTop)));
         return Math.Max(0,Math.Min(4,2+I((x-320)/spread)));
+    }
+    Point PulsePoint(Pulse shot,double p) {
+        // Blend into the lane from the muzzle's position at the instant of firing.
+        double weight=Math.Max(0,(p-.55)/.45);
+        return new Point(I(Round.TrackX(shot.Lane,p)+(shot.Origin.X-320)*weight),
+                         I(r.TrackY(p)+(shot.Origin.Y-BaseY)*weight));
     }
     void Tracks() {
         for(int i=0;i<5;i++) {
@@ -141,10 +147,11 @@ sealed class Scene : IDisposable {
             }
         }
         foreach(var shot in r.Shots) {
-            int x=X(shot.Lane,shot.Progress),y=Y(shot.Progress);
-            int u=X(shot.Lane,shot.Progress+.048),v=Y(shot.Progress+.048);
-            Halo("gold",x,y,25);
-            Line(x,y,u,v,0xe18b35,215,5); Line(x,y,u,v,Gold,240,3); Line(x,y,u,v,White,255,2);
+            Point a=PulsePoint(shot,shot.Progress), b=PulsePoint(shot,Math.Min(1,shot.Progress+.048));
+            bool wing=shot.Side!=0;
+            Halo(wing?"gold":"blue",a.X,a.Y,25);
+            Line(a.X,a.Y,b.X,b.Y,wing?0xe18b35:0x148bde,215,5);
+            Line(a.X,a.Y,b.X,b.Y,wing?Gold:Cyan,240,3); Line(a.X,a.Y,b.X,b.Y,White,255,2);
         }
     }
     void Badge(Power power,int x,int y) {
@@ -157,6 +164,12 @@ sealed class Scene : IDisposable {
             }
         } else if(power==Power.Spread) {
             Box(x-5,y-1,11,3,c); Box(x-1,y-5,3,11,c);
+        } else if(power==Power.Homing) {
+            pen.Color=Tint(c,255); pen.Width=2;
+            g.DrawEllipse(pen,x-5,y-5,10,10);
+            Box(x-1,y-7,3,4,c); Box(x-1,y+4,3,4,c);
+            Box(x-7,y-1,4,3,c); Box(x+4,y-1,4,3,c);
+            Box(x-1,y-1,3,3,White);
         } else {
             Box(x-2,y-4,5,8,c); Box(x-1,y-6,3,2,c); Box(x,y-7,1,1,c);
             Box(x-1,y-2,3,3,White); Box(x-1,y+4,3,3,Gold);
@@ -205,6 +218,13 @@ sealed class Scene : IDisposable {
             Line(x,y+5,X(a.Target,a.Progress),Y(a.Progress),Pink,100);
         }
         Sprite(species[(int)a.Kind]+frame,x,y);
+        if(r.Homing!=null && r.Homing.Target==a) {
+            int d=I(16+2*Math.Sin(time*20));
+            for(int i=-1;i<=1;i+=2) for(int j=-1;j<=1;j+=2) {
+                Line(x+i*d,y+j*d,x+i*(d-6),y+j*d,Orange,255,2);
+                Line(x+i*d,y+j*d,x+i*d,y+j*(d-6),Orange,255,2);
+            }
+        }
         if(a.FireAt>0 && a.FireAt-a.Progress<.05) {
             int u=X(a.Lane,a.Progress+.056), v=Y(a.Progress+.056);
             Halo("rose",u,v,38);
@@ -214,7 +234,7 @@ sealed class Scene : IDisposable {
     }
     void Ship() {
         // The entire aircraft pivots where the five tracks meet. Practice has a wider fan.
-        double angle=Math.Atan2(X(r.Lane,0)-320,BaseY-top);
+        double angle=r.Heading(r.Lane);
         GraphicsState world=g.Save();
         g.TranslateTransform(320,BaseY);
         g.RotateTransform((float)(angle*180/Math.PI));
@@ -232,24 +252,47 @@ sealed class Scene : IDisposable {
         Line(0,-19,0,-29,Ink,255,9);
         Line(0,-19,0,-29,0x679cb2,255,6);
         Line(0,-19,0,-29,White,255,2);
-        if(r.Flash>0) Halo("gold",0,-29,28);
-        Box(-3,-32,7,7,Gold); Box(-2,-31,5,5,White);
+        if(r.Flash>0) Halo("blue",0,-29,28);
+        Box(-3,-32,7,7,Cyan); Box(-2,-31,5,5,White);
+        for(int side=-1;side<=1;side+=2) {
+            int x=Round.WingX*side, y=Round.WingY;
+            bool firing=r.Flash>0 && r.Shots.Exists(p=>p.Side==side && p.Progress>.87);
+            bool armed=r.WingLane(side)>=0 || firing;
+            int c=side==1 && r.Ammo>0 ? Orange : side==-1 && r.NovaReady ? Violet : armed ? Gold : 0x679cb2;
+            Box(x-4,y+4,9,16,Ink); Box(x-3,y+5,7,13,0x456482);
+            Box(x-2,y+7,5,8,c); Box(x-1,y+8,2,6,White);
+            Box(x-3,y-1,7,8,Ink); Box(x-2,y,5,6,c); Box(x-1,y,2,6,White);
+            if(firing) Halo("gold",x,y,28);
+        }
         g.Restore(world);
         if(r.Grace>0) {
             pen.Color=Tint(Cyan,I(130+60*Math.Sin(time*7))); pen.Width=2;
             g.DrawEllipse(pen,282,BaseY-32,76,64);
         }
     }
+    void DrawSeeker() {
+        var s=r.Homing;
+        if(s==null) return;
+        GraphicsState world=g.Save();
+        g.TranslateTransform((float)s.X,(float)s.Y);
+        g.RotateTransform((float)(s.Angle*180/Math.PI));
+        Halo("gold",0,6,44);
+        int flame=I(10+3*Math.Sin(62*time));
+        Box(-2,6,5,flame,0xff5729); Box(-1,6,3,flame-3,Gold); Box(0,6,1,flame-5,White);
+        Box(-4,-5,9,12,Ink); Box(-2,-8,5,4,Ink);
+        Box(-3,-4,7,10,White); Box(-2,-7,5,4,Orange); Box(-1,-9,3,3,Orange);
+        Box(-2,-2,5,3,0x29466b); Box(-1,-2,2,2,Cyan);
+        for(int side=-1;side<=1;side+=2) Line(side*2,2,side*5,7,Orange,255,3);
+        g.Restore(world);
+    }
     void Nova() {
         if(r.RocketLeft>0) {
             double t=1-r.RocketLeft/Round.RocketFlight;
-            double heading=Math.Atan2(X(r.LaunchLane,0)-320,BaseY-top);
-            // Leave the plane along its heading and turn toward the screen centre.
-            double side=Math.Sin(heading), up=Math.Cos(heading), u=1-t;
-            double offset=29*u*u+158*u*t, rise=BaseY-180;
-            double x=320+side*offset, y=BaseY-up*offset-rise*t*t;
-            double tangent=50*u-79*t;
-            double angle=Math.Atan2(side*tangent,up*tangent+rise*t);
+            double heading=r.Heading(r.LaunchLane), u=1-t;
+            double x0=r.NovaOrigin.X, y0=r.NovaOrigin.Y;
+            double cx=x0+55*Math.Sin(heading), cy=y0-55*Math.Cos(heading);
+            double x=u*u*x0+2*u*t*cx+t*t*320, y=u*u*y0+2*u*t*cy+t*t*180;
+            double angle=Math.Atan2(u*(cx-x0)+t*(320-cx),u*(y0-cy)+t*(cy-180));
             GraphicsState world=g.Save();
             g.TranslateTransform((float)x,(float)y);
             g.RotateTransform((float)(angle*180/Math.PI));
@@ -285,7 +328,7 @@ sealed class Scene : IDisposable {
     void Effects() {
         foreach(var b in r.Sparks) {
             double t=1-b.Life/.42;
-            int x=X(b.Lane,b.Progress), y=Y(b.Progress), c=b.Hurt?Pink:b.Gift==Power.None?Gold:colors[(int)b.Gift];
+            int x=X(b.Lane,b.Progress), y=Y(b.Progress)-I(b.Jump*24), c=b.Hurt?Pink:b.Gift==Power.None?Gold:colors[(int)b.Gift];
             if(b.Clash) {
                 // Keep both colours at the contact point, then scatter them outward.
                 double angle=Math.Atan2(X(b.Lane,0)-320,BaseY-top);
@@ -345,11 +388,13 @@ sealed class Scene : IDisposable {
             Prompt(start+" TO PLAY",101);
             Text("AIM",144,274,Gold,2);
             Text(pad?"LEFT STICK":"ARROWS / 1-5",144,295,White);
-            Text("AUTO FIRE",494,274,Gold,2);
-            Text("NO BUTTON NEEDED",494,295,White);
-            for(int j=1;j<=3;j++) {
-                int x=36+(j-1)*206;
-                Badge((Power)j,x,347); Text(gifts[j],x+18,344,colors[j],1,false);
+            Text("SHOOT",494,274,Cyan,2);
+            Text(pad?"FACE BUTTON / RT":"SPACE / CLICK",494,295,White);
+            Text("HOLD FOR RAPID FIRE",494,308,Ice);
+            for(int j=1;j<gifts.Length;j++) {
+                int x=23+(j-1)*160;
+                string label=j==(int)Power.Homing && r.Ammo>0 ? "HOMING X"+r.Ammo : gifts[j];
+                Badge((Power)j,x,347); Text(label,x+18,344,colors[j],1,false);
             }
         } else {
             for(int i=0;i<Round.MaxHearts;i++) Heart(14+19*i,7,i<r.Hearts);
@@ -361,21 +406,29 @@ sealed class Scene : IDisposable {
             Text("X"+r.FireRate.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture),40,344,Mint,1,false);
             Badge(Power.Spread,113,347);
             Text(r.Width+(r.Width==1?" LANE":" LANES"),130,344,Gold,1,false);
-            if(r.RocketLeft>0 || r.BlastLeft>0) {
+            if(r.NovaReady || r.RocketLeft>0 || r.BlastLeft>0) {
                 Badge(Power.Rocket,280,347);
-                Text(gifts[(int)Power.Rocket],326,344,Violet);
-            } else Text(pad?"LEFT STICK TO AIM":"ARROWS / 1-5 TO AIM",320,344,Ice);
+                Text(r.NovaReady?"NOVA READY":gifts[(int)Power.Rocket],326,344,Violet);
+            } else if(r.Ammo>0 || r.Homing!=null) {
+                Badge(Power.Homing,218,347);
+                Text("HOMING X"+r.Ammo,266,344,Orange);
+                Text(pad?"RT SHOOT":"SPACE SHOOT",354,344,Cyan);
+            } else {
+                Text(pad?"STICK AIM":"ARROWS AIM",253,344,Ice);
+                Text(pad?"RT SHOOT":"SPACE SHOOT",354,344,Cyan);
+            }
             Text(start+"  PAUSE",476,344,Ice);
             Text("F11  FULL",593,344,Ice);
-            if(r.Banner>0) {
-                string s=gifts[(int)r.Prize];
-                Box(147-s.Length*6-10,291,s.Length*12+20,26,Ink,230);
-                Text(s,147,297,colors[(int)r.Prize],2);
-            }
             if(r.DamageFlash>0) {
                 Box(0,27,640,3,Pink); Box(0,332,640,3,Pink);
                 Box(0,27,3,308,Pink); Box(637,27,3,308,Pink);
             }
+        }
+        if(r.Banner>0) {
+            string s=gifts[(int)r.Prize];
+            int y=title ? 245 : 297;
+            Box(147-s.Length*6-10,y-6,s.Length*12+20,26,Ink,230);
+            Text(s,147,y,colors[(int)r.Prize],2);
         }
         Text(device,552,10,pad?Cyan:Ice);
         int sound=muted?Pink:White;
@@ -395,12 +448,12 @@ sealed class Scene : IDisposable {
         }
     }
     public void Draw(Round round,string device,bool muted) {
-        r=round; time=r.Elapsed; title=r.State==ScreenState.Title; top=title?PracticeTop:PlayTop;
+        r=round; time=r.Elapsed; title=r.State==ScreenState.Title; top=r.Top;
         Background();
         g.SetClip(new Rectangle(0,title?130:27,640,title?205:308));
         Tracks();
         foreach(var a in r.Aliens) Enemy(a);
-        Ship(); Effects(); Nova();
+        Ship(); DrawSeeker(); Effects(); Nova();
         g.ResetClip();
         Hud(device,muted);
     }

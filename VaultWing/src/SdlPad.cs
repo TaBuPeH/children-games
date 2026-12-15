@@ -7,7 +7,7 @@ sealed class SdlPad : IDisposable {
     const CallingConvention Cdecl = CallingConvention.Cdecl;
     const uint Gamepad = 0x2000;
     const int SteamType = 12;
-    enum Button { Back=4, Start=6, LB=9, RB, Up, Down, Left, Right }
+    enum Button { South, East, West, North, Back, Start=6, LB=9, RB, Up, Down, Left, Right }
     enum Axis { LeftX, LeftY, LT=4, RT }
     // SDL3 bool is one byte, not a Win32 BOOL.
     [DllImport(Lib, CallingConvention=Cdecl)] static extern void SDL_SetMainReady();
@@ -92,6 +92,8 @@ sealed class SdlPad : IDisposable {
         state.LY = (short)Math.Min(32767,-SDL_GetGamepadAxis(handle,Axis.LeftY));
         state.LT = Trigger(Axis.LT);
         state.RT = Trigger(Axis.RT);
+        if (Down(Button.South) || Down(Button.East) || Down(Button.West) || Down(Button.North))
+            state.Buttons |= Controller.ButtonA;
         if (Down(Button.Up)) state.Buttons |= 1;
         if (Down(Button.Down)) state.Buttons |= 2;
         if (Down(Button.Left)) state.Buttons |= 4;

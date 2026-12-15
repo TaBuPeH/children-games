@@ -14,6 +14,7 @@ sealed class Audio {
         Add(Sound.End, .18, 330, 294, 247, 165);
         Add(Sound.Select, .024, 392);
         Add(Sound.Pulse,.017, 510, 420, 345, 290);
+        Add(Sound.Homing,.024, 320, 420, 540, 690, 850);
         Add(Sound.Blast,.064, 330, 220, 147, 110, 82);
     }
     void Add(Sound sound, double duration, params int[] pitches) {
