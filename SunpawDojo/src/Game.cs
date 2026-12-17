@@ -114,10 +114,14 @@ sealed class Game : Form {
     }
     protected override void OnPaint(PaintEventArgs e) {
         scene.Draw(round,pads[0].Label,audio.Muted,pads[1].Label);
-        e.Graphics.Clear(BackColor);
-        e.Graphics.InterpolationMode = InterpolationMode.Bilinear;
+        var viewport=Viewport();
+        if (viewport!=ClientRectangle) e.Graphics.Clear(BackColor);
+        // The canvas is opaque. Copy pixels directly and keep the arcade art crisp
+        // without running the GDI+ bilinear filter over the full display.
+        e.Graphics.CompositingMode = CompositingMode.SourceCopy;
+        e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
         e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
-        e.Graphics.DrawImage(scene.Canvas,Viewport());
+        e.Graphics.DrawImage(scene.Canvas,viewport);
     }
 
     void ToggleScreen() {

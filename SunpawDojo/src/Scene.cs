@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
+using System.Threading.Tasks;
 
 sealed partial class Scene : IDisposable {
     public readonly Bitmap Canvas = new Bitmap(1280,720,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
@@ -17,7 +18,7 @@ sealed partial class Scene : IDisposable {
     public Scene() {
         g=Graphics.FromImage(Canvas);
         g.ScaleTransform(2,2);
-        g.InterpolationMode=InterpolationMode.Bilinear;
+        g.InterpolationMode=InterpolationMode.NearestNeighbor;
         g.PixelOffsetMode=PixelOffsetMode.Half;
         foreach(string name in new[]{"fighters","logo","tree","treeSky","waiting"}) art.Add(name,Read(name));
         foreach(string name in backgrounds) art.Add(name,Read(name));
@@ -30,22 +31,28 @@ sealed partial class Scene : IDisposable {
             return bmp;
         }
     }
-    readonly Queue<string> sheets=new Queue<string>();
-    Bitmap Sheet(int who) {
-        // Keep only nearby selections resident.
-        string key="animal"+who;
-        if(!art.ContainsKey(key)) {
-            if (sheets.Count==4) {
-                string old=sheets.Dequeue();
-                art[old].Dispose();
-                art.Remove(old);
+    // Decode at most one large animation sheet per player at a time. While the
+    // cursor moves, skip stale selections and use the resident idle sprites.
+    sealed class FighterArt : IDisposable {
+        int kind=-1;
+        Task<Bitmap> loading;
+        public Bitmap Get(int who,bool preview) {
+            if (loading!=null && !loading.IsCompleted && preview) return null;
+            if (kind!=who) {
+                if (loading!=null) loading.GetAwaiter().GetResult().Dispose();
+                kind=who;
+                loading=Task.Run(()=>Read("animal"+who));
             }
-            art.Add(key,Read(key));
-            sheets.Enqueue(key);
+            if (preview && !loading.IsCompleted) return null;
+            return loading.GetAwaiter().GetResult();
         }
-        return art[key];
+        public void Dispose() {
+            if (loading!=null) loading.GetAwaiter().GetResult().Dispose();
+        }
     }
+    readonly FighterArt firstArt=new FighterArt(),secondArt=new FighterArt();
     public void Dispose() {
+        firstArt.Dispose(); secondArt.Dispose();
         foreach(var p in art.Values) p.Dispose();
         pen.Dispose(); brush.Dispose(); g.Dispose(); Canvas.Dispose();
     }
@@ -188,10 +195,13 @@ sealed partial class Scene : IDisposable {
             g.RotateTransform((float)turn);
             g.TranslateTransform(0,58);
         }
-        // The CPU cycles quickly. Use the small idle frames until it locks in.
-        if (r.State==ScreenState.Pick && !r.Versus && direction<0 && pose<4)
-            g.DrawImage(art["waiting"],new Rectangle(-89,-142,192,152),192*pose,152*who,192,152,GraphicsUnit.Pixel);
-        else g.DrawImage(Sheet(who),new Rectangle(-89,-142,192,152),384*(pose%35),304*(pose/35),384,304,GraphicsUnit.Pixel);
+        bool preview=r.State==ScreenState.Title || r.State==ScreenState.Pick;
+        bool cycling=r.State==ScreenState.Pick && !r.Versus && direction<0 && pose<4;
+        var slot=(preview?direction>0:who==r.One.Kind)?firstArt:secondArt;
+        Bitmap sheet=cycling?null:slot.Get(who,preview);
+        if (sheet==null)
+            g.DrawImage(art["waiting"],new Rectangle(-89,-142,192,152),192*(pose%4),152*who,192,152,GraphicsUnit.Pixel);
+        else g.DrawImage(sheet,new Rectangle(-89,-142,192,152),384*(pose%35),304*(pose/35),384,304,GraphicsUnit.Pixel);
         g.Restore(state);
     }
     void Controls(int player,bool keyboard) {
@@ -445,6 +455,7 @@ sealed partial class Scene : IDisposable {
         r=round;
         time=r.Time;
         if (r.State==ScreenState.Tree || r.State==ScreenState.Champion) {
+            if (r.State==ScreenState.Tree) secondArt.Get(r.RivalAt(r.Stage),true);
             DrawTree(device=="KEYBOARD");
             SoundIcon(mute);
             return;
