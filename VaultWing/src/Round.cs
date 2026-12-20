@@ -77,12 +77,15 @@ sealed class Round {
     public Action<Sound> Play;
     public int Sector { get {return 1+(int)(Elapsed/45);} }
     static readonly double[] spawnGaps={1.45,1.15,.95,.85};
+    const double ScoredSpawnRate=1.5;
     public double SpawnGap {
         get {
-            double stage=State==ScreenState.Title ? 0 : Elapsed/30;
+            if(State==ScreenState.Title) return spawnGaps[0];
+            double stage=Elapsed/30;
             int i=(int)stage;
-            if(i>=spawnGaps.Length-1) return spawnGaps[spawnGaps.Length-1];
-            return spawnGaps[i]+(spawnGaps[i+1]-spawnGaps[i])*(stage-i);
+            double gap=i>=spawnGaps.Length-1 ? spawnGaps[spawnGaps.Length-1]
+                : spawnGaps[i]+(spawnGaps[i+1]-spawnGaps[i])*(stage-i);
+            return gap/ScoredSpawnRate;
         }
     }
     public double Speed { get {return (1+(State==ScreenState.Title ? 0 : Math.Min(2,Elapsed/150)))/14;} }

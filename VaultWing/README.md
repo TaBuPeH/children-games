@@ -31,7 +31,7 @@ Spiders jump at 4% and 40% of the way down. Each jump can land on any of the oth
 
 Holding the button fires every 0.35 seconds per active lane. Fire rate upgrades speed up the nose and both wing guns.
 
-In scored flights the gap between aliens drops smoothly from 1.45 seconds at the start to 1.15 seconds at 30 seconds, 0.95 seconds at one minute and 0.85 seconds at 90 seconds. It stays there for the rest of the flight. Practice keeps the opening pace. Normal enemies start at one track length per 14 seconds and accelerate to triple speed over five minutes.
+In scored flights the gap between aliens drops smoothly from about 0.97 seconds at the start to 0.77 seconds at 30 seconds, 0.63 seconds at one minute and 0.57 seconds at 90 seconds. It stays there for the rest of the flight. Practice keeps a steady 1.45 seconds between aliens. Normal enemies start at one track length per 14 seconds and accelerate to triple speed over five minutes.
 
 Shoot a marked alien to collect its reward immediately.
 

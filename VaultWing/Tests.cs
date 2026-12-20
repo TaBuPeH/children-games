@@ -355,11 +355,11 @@ static class Tests {
         Check(r.Sparks.Count==1 && r.Sparks[0].Clash && r.Sparks[0].Progress<.25,"visible early collision");
         Sim(r,.08); r.Shoot();
         Check(r.Shots.Count==1 && r.Aliens.Count==1,"second tap fires again");
-        Sim(r,.40);
-        Check(r.Aliens.Count==1,"extra time before second spawn");
-        Sim(r,.20);
+        Sim(r,.02);
+        Check(r.Aliens.Count==1,"first shooter alone through 0.95 seconds");
+        Sim(r,.05);
         Check(r.Aliens.Count==2 && r.Shots.Count==1,"second spawn");
-        Sim(r,.40);
+        Sim(r,.88);
         Check(!r.Aliens.Contains(first) && r.Score==15,"next shot clears shooter");
         r=Clean();
         var bug=new Alien(0,Species.Beetle,0);
@@ -443,7 +443,7 @@ static class Tests {
         Check(r.RocketLeft==0 && r.BlastLeft>0 && r.Aliens.Count==0 && r.Score==65,
               "blast scores and clears all five lanes including incoming fire");
         r.Aliens.Add(new Alien(4,Species.Beetle,.1));
-        Sim(r,.2);
+        Sim(r,.1);
         Check(r.Aliens.Count==1 && r.BlastLeft>0 && r.Shots.Count==0,"one clear, no automatic fire");
         r=Clean(); r.Hearts=1;
         Impact(r); Check(r.State==ScreenState.End,"end");
@@ -467,11 +467,11 @@ static class Tests {
     static void SpawnTiming() {
         var r=new Round(new Random(18));
         Sim(r,180);
-        Check(r.SpawnGap==1.45,"practice stays at opening pace");
+        Check(r.SpawnGap==1.45,"practice keeps its original pace");
         r.StartOrPause();
         double last=-1;
         int[] counts=new int[4], carriers=new int[4];
-        double[] gaps={1.45,1.15,.95,.85,.85};
+        double[] gaps={1.45/1.5,1.15/1.5,.95/1.5,.85/1.5,.85/1.5};
         for(int tick=0;tick<120*120;tick++) {
             if(tick==45*120) {
                 r.StartOrPause();
@@ -495,11 +495,11 @@ static class Tests {
             r.Aliens.Clear();
         }
         Check(counts[0]<counts[1] && counts[1]<counts[2] && counts[2]<counts[3] &&
-              Math.Abs(counts[3]-30/.85)<1 && r.SpawnGap==.85,"spawn ramp and cap");
+              Math.Abs(counts[3]-30*1.5/.85)<1 && r.SpawnGap==gaps[3],"50% faster spawn ramp and cap");
         foreach(int n in carriers) Check(n==1,"one rocket carrier per 30s");
         Console.WriteLine("Spawns per 30s: "+string.Join(", ",counts));
         r.Practice(); r.StartOrPause();
-        Check(r.SpawnGap==1.45,"new flight resets spawn pace");
+        Check(r.SpawnGap==gaps[0],"new flight resets spawn pace");
     }
 
     static void LongRun() {
